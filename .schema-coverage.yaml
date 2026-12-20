@@ -1,0 +1,103 @@
+# Provider arguments and blocks this module deliberately does not expose.
+#
+# `just schema-coverage` (and CI) compares every resource in the module with the provider schema and
+# fails on any argument or block the module does not set, any deprecated or removed one it still
+# sets, and a missing timeouts block. A gap left on purpose is listed here with the reason, so the
+# decision is reviewed in the pull request. path is the resource type, then the argument or block,
+# with nested blocks separated by dots. An entry that no longer matches a gap fails the check too.
+#
+# azapi_resource is generic, and one entry covers both resources of the type: the identities and
+# their federated credentials. Most of what is excluded below is HTTP plumbing (extra headers and
+# query parameters per verb, write-only bodies) that the Managed Identity API does not use. The
+# module's interface is that of terraform-azurerm-user-assigned-managed-identity, so nothing here
+# becomes an input.
+#
+# The ARM body is exposed in full. At 2025-05-31-preview an identity's writable properties are
+# isolationScope and assignmentRestrictions.providers, both inputs. At 2024-11-30 a federated
+# credential's are issuer, subject and audiences, all inputs.
+
+exclusions:
+  - path: azapi_resource.create_headers
+    reason: >-
+      Extra request headers. azurerm's identity and credential PUTs send none.
+  - path: azapi_resource.create_query_parameters
+    reason: >-
+      Extra query parameters. azapi adds api-version from type; the PUTs take nothing else.
+  - path: azapi_resource.read_headers
+    reason: >-
+      Extra request headers. The GETs take none.
+  - path: azapi_resource.read_query_parameters
+    reason: >-
+      Extra query parameters. The GETs take none besides api-version.
+  - path: azapi_resource.update_headers
+    reason: >-
+      Extra request headers. Updates are PUTs of the same body, which take none.
+  - path: azapi_resource.update_query_parameters
+    reason: >-
+      Extra query parameters. Updates take none besides api-version.
+  - path: azapi_resource.delete_headers
+    reason: >-
+      Extra request headers. The DELETEs take none.
+  - path: azapi_resource.delete_query_parameters
+    reason: >-
+      Extra query parameters. The DELETEs take none besides api-version.
+  - path: azapi_resource.identity
+    reason: >-
+      The managed identity a resource runs as. A user-assigned identity and a federated credential
+      are not resources that take one.
+  - path: azapi_resource.ignore_body_changes
+    reason: >-
+      Terraform owns every property the module sends, so a change made outside Terraform to
+      isolationScope, assignmentRestrictions or a credential shows in the plan.
+  - path: azapi_resource.ignore_casing
+    reason: >-
+      Left at azapi's default, so casing drift in a returned value shows in the plan rather than
+      being hidden. Azure returns assignmentRestrictions.providers as it was sent, order and casing
+      included.
+  - path: azapi_resource.ignore_missing_property
+    reason: >-
+      Left at azapi's default (true). Neither body holds a write-only property the service omits on
+      read.
+  - path: azapi_resource.ignore_null_property
+    reason: >-
+      The bodies are built without nulls: isolationScope is None when unset, and
+      assignmentRestrictions is left out of the body when the caller does not set it.
+  - path: azapi_resource.ignore_other_items_in_list
+    reason: >-
+      Deprecated by azapi. The module owns the whole providers and audiences lists, so an entry
+      added outside Terraform shows as drift.
+  - path: azapi_resource.list_unique_id_property
+    reason: >-
+      For lists of objects matched by a key. providers and audiences are lists of strings.
+  - path: azapi_resource.location
+    reason: >-
+      Set on the identities. A federated credential is a child resource with no location.
+  - path: azapi_resource.locks
+    reason: >-
+      Set on the federated credentials, keyed on the parent identity, because Azure refuses two
+      credential writes on one identity at the same time (azurerm takes the same lock). Each
+      identity is written by its own resource and needs none.
+  - path: azapi_resource.replace_triggers_external_values
+    reason: >-
+      azurerm replaces an identity on a name, resource group or location change and a credential on
+      a name or identity change. azapi replaces on name, parent_id and location by itself, and
+      every other property is updated in place.
+  - path: azapi_resource.replace_triggers_refs
+    reason: >-
+      Nothing in either body needs a replacement: Azure updates isolationScope,
+      assignmentRestrictions, issuer, subject and audiences in place.
+  - path: azapi_resource.retry
+    reason: >-
+      azapi already retries throttling, transient errors and the read after a create. azurerm has
+      no retry for these resources, and the credential writes on one identity go one at a time
+      through locks.
+  - path: azapi_resource.sensitive_body
+    reason: >-
+      Write-only body. An identity and a federated credential hold no secret: federation exists so
+      that there is none.
+  - path: azapi_resource.sensitive_body_version
+    reason: >-
+      Only meaningful with sensitive_body, which the module does not use.
+  - path: azapi_resource.tags
+    reason: >-
+      Set on the identities. A federated credential takes no tags.
